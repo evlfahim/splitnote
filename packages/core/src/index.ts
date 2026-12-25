@@ -21,3 +21,4 @@ export * from './writer';
 export * from './repair';
 export * from './redirect';
 export * from './transaction';
+export * from './report';

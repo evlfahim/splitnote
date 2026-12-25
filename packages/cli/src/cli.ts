@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import {
   CORE_VERSION, buildIndex, buildSplitPlan, segment, applySplit, undoLast,
+  buildReport, renderReportMarkdown,
   OllamaTransport, nameSegments, type VaultAdapter,
 } from '@splitnote/core';
 import { FsVault } from './vault.js';
@@ -135,46 +136,9 @@ async function cmdUndo(opts: { vault: string; json: boolean }) {
 
 async function cmdReport(opts: { vault: string; json: boolean; minWords: number }) {
   const vault = vaultFor(opts);
-  const index = await buildIndex(vault);
-  const candidates = [];
-  for (const note of index.notes.values()) {
-    const content = await vault.read(note.filePath);
-    const { cutPoints, segments } = segment(content, { minWords: opts.minWords });
-    if (segments.length > 1) {
-      candidates.push({ path: note.path, wordCount: note.wordCount, segments: segments.length, cuts: cutPoints.length, topConfidence: Math.max(...cutPoints.map(c => c.confidence), 0) });
-    }
-  }
-  candidates.sort((a, b) => b.segments - a.segments);
-  const redirectStubs: string[] = [];
-  const collisions: string[] = [];
-  for (const note of index.notes.values()) {
-    const content = await vault.read(note.filePath);
-    if (/^---[\s\S]*?splitnote-redirect:\s*true[\s\S]*?---/m.test(content)) redirectStubs.push(note.path);
-  }
-  // fragment collisions: notes whose title contains ' — ' (fragment-like)
-  for (const note of index.notes.values()) {
-    if (note.title.includes(' — ')) collisions.push(note.path);
-  }
-  const oversized = [...index.notes.values()].filter(n => n.wordCount >= 200).map(n => ({ path: n.path, wordCount: n.wordCount })).sort((a, b) => b.wordCount - a.wordCount);
-  const report = {
-    candidates,
-    danglingLinks: index.unresolved.map(u => ({ source: u.source, target: u.link.path })),
-    redirectStubs,
-    fragmentCollisions: collisions,
-    oversizedNotes: oversized,
-  };
+  const report = await buildReport(vault, { minWords: opts.minWords });
   if (opts.json) { console.log(JSON.stringify(report, null, 2)); return; }
-  console.log('SplitNote audit report');
-  console.log(`\nCandidates (${candidates.length}):`);
-  for (const c of candidates) console.log(`  ${c.path} — ${c.segments} segments, ${c.cuts} cuts (top confidence ${c.topConfidence.toFixed(2)})`);
-  console.log(`\nDangling links: ${report.danglingLinks.length}`);
-  for (const d of report.danglingLinks) console.log(`  ${d.source} -> ${d.target}`);
-  console.log(`\nRedirect stubs: ${redirectStubs.length}`);
-  for (const s of redirectStubs) console.log(`  ${s}`);
-  console.log(`\nFragment collisions: ${collisions.length}`);
-  for (const c of collisions) console.log(`  ${c}`);
-  console.log(`\nNotes still too big (>=200 words): ${oversized.length}`);
-  for (const o of oversized) console.log(`  ${o.path} (${o.wordCount} words)`);
+  process.stdout.write(renderReportMarkdown(report));
 }
 
 const program = new Command();
