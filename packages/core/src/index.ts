@@ -13,3 +13,4 @@ export interface SplitNoteConfig {
 export function placeholder(): string { return CORE_VERSION; }
 export * from './tokenizer';
 export * from './links';
+export * from './indexer';
