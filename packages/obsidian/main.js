@@ -682,7 +682,7 @@ async function buildEditPlan(vault, notePath, plan, opts = {}) {
   const parentStub = buildRedirectStub({
     notePath: norm,
     fragments: plan.fragments,
-    parentFrontmatter: plan.parentFrontmatter
+    parentFrontmatter: opts.parentFrontmatter ?? plan.parentFrontmatter
   });
   files.push({ path: parentFile, before: await vault.read(parentFile), after: parentStub });
   const all = (await vault.list()).filter((f) => f.toLowerCase().endsWith(".md"));
@@ -717,7 +717,7 @@ async function writeLog(vault, logPath, txs) {
 async function applySplit(vault, opts) {
   const logPath = opts.logPath ?? DEFAULT_LOG;
   const notePath = opts.notePath.replace(/\.md$/i, "");
-  const editPlan = await buildEditPlan(vault, notePath, opts.plan, { primaryPath: opts.primaryPath });
+  const editPlan = await buildEditPlan(vault, notePath, opts.plan, { primaryPath: opts.primaryPath, parentFrontmatter: opts.parentFrontmatter });
   const files = [];
   for (const e of editPlan.files) {
     await vault.write(e.path, e.after);
