@@ -1,0 +1,75 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`writer > snapshots full plan for Project Alpha 1`] = `
+[
+  {
+    "content": "---
+tags: [project, alpha]
+---
+
+# Project Alpha
+
+This note covers the whole project.
+",
+    "path": "Project Alpha — Project Alpha",
+  },
+  {
+    "content": "---
+tags: [project, alpha]
+---
+
+## Goals
+
+We want to ship a reliable product. The goals include speed and quality.
+",
+    "path": "Project Alpha — Goals",
+  },
+  {
+    "content": "---
+tags: [project, alpha]
+---
+
+## Architecture
+
+The system uses a queue and workers. Each worker processes jobs.
+",
+    "path": "Project Alpha — Architecture",
+  },
+  {
+    "content": "---
+tags: [project, alpha]
+---
+
+## Timeline
+
+Launch is planned for Q3. Milestones are tracked in the tracker.
+",
+    "path": "Project Alpha — Timeline",
+  },
+  {
+    "content": "---
+tags: [project, alpha]
+---
+
+See [[Project Beta]] for the sibling project.
+",
+    "path": "Project Alpha — See Project Beta for the sibling project.",
+  },
+]
+`;
+
+exports[`writer > snapshots full plan for Project Alpha 2`] = `
+"---
+tags: [project, alpha]
+aliases: [Alpha]
+---
+
+This note was split into 5 fragments:
+
+- [[Project Alpha — Project Alpha]]
+- [[Project Alpha — Goals]]
+- [[Project Alpha — Architecture]]
+- [[Project Alpha — Timeline]]
+- [[Project Alpha — See Project Beta for the sibling project.]]
+"
+`;
