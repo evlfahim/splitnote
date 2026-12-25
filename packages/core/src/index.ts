@@ -17,3 +17,4 @@ export * from './indexer';
 export * from './segment';
 export * from './llm';
 export * from './writer';
+export * from './repair';
