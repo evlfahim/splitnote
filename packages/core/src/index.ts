@@ -5,6 +5,7 @@ export interface VaultAdapter {
   exists(path: string): Promise<boolean>;
   list(prefix?: string): Promise<string[]>;
   rename(from: string, to: string): Promise<void>;
+  delete?(path: string): Promise<void>;
 }
 export interface SplitNoteConfig {
   minWords?: number;
@@ -18,3 +19,5 @@ export * from './segment';
 export * from './llm';
 export * from './writer';
 export * from './repair';
+export * from './redirect';
+export * from './transaction';
