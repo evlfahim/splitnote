@@ -1,19 +1,36 @@
 # SplitNote
 
-Local-first note splitter for Obsidian-style vaults. It finds notes that have grown past one topic, proposes cuts, then rewrites every backlink, embed and block-reference across the vault and leaves a redirect stub behind — so splitting never orphans a link.
+**SplitNote finds notes that have drifted past one topic, proposes clean cuts, then rewrites every backlink, embed and block-reference across your vault — and leaves a redirect stub behind — so splitting never orphans a link.**
 
-Everything runs locally. The default segmenter is pure heuristic (heading/frontmatter boundaries + sliding-window TF-IDF cosine valley detection); an optional Ollama pass can name segments and rewrite transitions, fully skippable.
+Local-first, zero-dependency core, no account, no cloud. Works as a CLI today and as an Obsidian plugin.
 
-## What it does
+## Why it's better
 
-- **Topic drift detection** — ranked cut points with a confidence score per candidate, no model required.
-- **Link repair, not orphaning** — note-level links point to the primary fragment; block/heading-level links point to whichever fragment contains that block; aliases and display text are preserved; links inside code fences and frontmatter are never rewritten.
-- **Redirect stub** — the original file is replaced with a `splitnote-redirect` frontmatter stub listing both fragments, so old links, bookmarks and search hits still resolve.
-- **Dry-run + JSON** — `--dry-run` prints a unified diff of every file it would touch; `--json` emits machine-readable output.
+| Tool | What it does | What it misses |
+| --- | --- | --- |
+| Obsidian rename/merge + manual cut-paste | Moves content by hand | Leaves dangling links and unresolved references |
+| obsidian-umbra | Mines daily notes into concept notes | Only adds new links — never repairs existing backlinks/embeds or leaves redirects |
+| Folio | Write/Split pane | No semantic segmentation, no link repair, no undo |
+| Cloud-API summarisers | Summarise notes via an API | Needs an account and leaks personal notes |
+| One-shot "split this note" scripts | Splits a note | No dry-run diff, no transaction log, no audit or revert |
+
+SplitNote's edge: **link repair, not orphaning**. Every backlink, embed and block-reference in the vault is rewritten to the fragment that actually contains the target, and the original file becomes a redirect stub so old links, bookmarks and search hits still resolve.
+
+## Features
+
+- **Topic drift detection** — heading/frontmatter boundaries + sliding-window TF-IDF cosine valley detection; ranked cut points with a confidence score per candidate. No model required.
+- **Optional local LLM pass** — Ollama over `fetch` (any model) names segments and rewrites awkward transitions; fully skippable, mocked in tests.
+- **Full wikilink grammar** — `[[Note]]`, `[[Note|alias]]`, `![[Note#heading]]`, `[[Note#^block-id]]`, nested paths; links inside code fences and frontmatter are never rewritten.
+- **Link repair** — note-level links → primary fragment; heading/block-level links → the fragment containing that block; aliases preserved.
+- **Redirect stub** — original file replaced with `splitnote-redirect` frontmatter listing both fragments.
+- **Dry-run + JSON** — `--dry-run` prints a unified diff of every file it would touch; `--json` for machine consumers.
 - **Transaction log + undo** — every split is recorded; `splitnote undo` restores the vault byte-identically (verified by test).
-- **Audit report** — ranked candidates, dangling-link count, redirect stubs, fragment collisions, and a "notes still too big" list, in markdown or JSON.
+- **Audit report** — ranked candidates, dangling-link count, redirect stubs, fragment collisions, oversized-note list (markdown or JSON).
+- **Injectable VaultAdapter** — pure core with zero Obsidian/fs imports; node:fs for the CLI, Obsidian's `Vault` for the plugin.
+- **Idempotent, collision-safe naming** — `Note — Topic`, `Note — Topic 2`, configurable filename template.
+- **Frontmatter inheritance** — tags, aliases and custom properties copied to fragments or kept on the parent, per config.
 
-## Quick start (CLI)
+## Install and run
 
 ```sh
 npm install
@@ -47,7 +64,7 @@ Or install the CLI globally from `packages/cli` (`npm link`) and use `splitnote 
 | `undo` | Restore the vault to its pre-split state |
 | `report` | Audit report (markdown or `--json`) |
 
-Common flags: `--vault <dir>` (required), `--min-words <n>` (default 30), `--json`, `--dry-run` (split), `--model <name>` (Ollama model for LLM naming, optional).
+Common flags: `--vault <dir>` (required), `--min-words <n>` (default 30), `--json`, `--dry-run` (split), `--model <name>` (Ollama model, optional).
 
 ## Configuration
 
@@ -71,18 +88,18 @@ CLI flags expose `--min-words` and `--model`; the plugin exposes `minWords` and 
 - Links inside fenced code blocks and frontmatter are never rewritten.
 - Unresolved links are flagged in the report, not silently rewritten.
 
-## Running the test suite
+## Tests
 
 ```sh
-npm test            # full suite (vitest)
-npm test -- tokenizer   # single module filter
-npm run build       # build core + CLI
-npm run build:plugin    # build the Obsidian plugin
+npm test                  # full suite (vitest)
+npm test -- tokenizer     # single module filter
+npm run build             # build core + CLI
+npm run build:plugin      # build the Obsidian plugin
 ```
 
 Tests run fully offline (the Ollama adapter is mocked).
 
-## Turning it into an Obsidian plugin
+## Obsidian plugin
 
 The repo is a two-package workspace: `packages/core` (pure TS, zero Obsidian/fs imports — talks to the vault only through a `VaultAdapter` interface) and two thin shells.
 
