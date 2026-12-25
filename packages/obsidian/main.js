@@ -870,8 +870,14 @@ var SplitNoteCore = class {
     this.check();
     this.emit("propose", "Rendering parent stub\u2026", 0.8);
     const parentStub = plan.parentContent;
+    let files = [];
+    if (plan.fragments.length > 1) {
+      this.emit("propose", "Building diff\u2026", 0.9);
+      const editPlan = await buildEditPlan(this.vault, norm, plan);
+      files = editPlan.files;
+    }
     this.emit("propose", "Proposed", 1);
-    return { notePath: norm, plan, parentStub, singleSegment: plan.fragments.length <= 1 };
+    return { notePath: norm, plan, parentStub, singleSegment: plan.fragments.length <= 1, files };
   }
   async split(notePath, opts = {}) {
     this.check();
@@ -996,7 +1002,7 @@ var DiffPreviewModal = class extends import_obsidian.Modal {
     pre.style.maxHeight = "50vh";
     pre.style.overflow = "auto";
     pre.style.fontSize = "11px";
-    pre.textContent = renderDiff([
+    pre.textContent = renderDiff(this.result.files.length > 0 ? this.result.files : [
       ...this.result.plan.fragments.map((f) => ({ path: f.path + ".md", before: null, after: f.content })),
       { path: this.result.notePath + ".md", before: null, after: this.result.parentStub }
     ]);

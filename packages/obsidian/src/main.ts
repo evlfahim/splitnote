@@ -77,7 +77,7 @@ class DiffPreviewModal extends Modal {
     pre.style.maxHeight = '50vh';
     pre.style.overflow = 'auto';
     pre.style.fontSize = '11px';
-    pre.textContent = renderDiff([
+    pre.textContent = renderDiff(this.result.files.length > 0 ? this.result.files : [
       ...this.result.plan.fragments.map(f => ({ path: f.path + '.md', before: null, after: f.content })),
       { path: this.result.notePath + '.md', before: null, after: this.result.parentStub },
     ]);

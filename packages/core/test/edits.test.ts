@@ -75,3 +75,22 @@ describe('applySplit frontmatter inheritance', () => {
     expect(stub).toBe(dryStub.after);
   });
 });
+
+describe('propose includes vault-wide rewrites', () => {
+  it('propose().files contains fragments, stub, and rewritten backlink files', async () => {
+    const vault = new MemVault(loadFixtureVault());
+    const core = new SplitNoteCore({ vault });
+    const res = await core.propose('Project Alpha');
+    expect(res.singleSegment).toBe(false);
+    const paths = res.files.map(f => f.path);
+    expect(paths).toContain('Project Alpha.md');
+    expect(paths.some(p => p.startsWith('Project Alpha —'))).toBe(true);
+    expect(paths).toContain('Reading List.md');
+    // stub content matches plan.parentContent
+    const stub = res.files.find(f => f.path === 'Project Alpha.md')!;
+    expect(stub.after).toBe(res.parentStub);
+    // backlink rewrite actually changed the file
+    const reading = res.files.find(f => f.path === 'Reading List.md')!;
+    expect(reading.after).not.toBe(reading.before);
+  });
+});

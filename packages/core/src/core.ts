@@ -43,6 +43,7 @@ export interface ProposeResult {
   plan: SplitPlan;
   parentStub: string;
   singleSegment: boolean;
+  files: DryRunFile[];
 }
 
 export interface DryRunFile {
@@ -145,8 +146,14 @@ export class SplitNoteCore {
     this.check();
     this.emit('propose', 'Rendering parent stub…', 0.8);
     const parentStub = plan.parentContent;
+    let files: DryRunFile[] = [];
+    if (plan.fragments.length > 1) {
+      this.emit('propose', 'Building diff…', 0.9);
+      const editPlan = await buildEditPlan(this.vault, norm, plan);
+      files = editPlan.files;
+    }
     this.emit('propose', 'Proposed', 1);
-    return { notePath: norm, plan, parentStub, singleSegment: plan.fragments.length <= 1 };
+    return { notePath: norm, plan, parentStub, singleSegment: plan.fragments.length <= 1, files };
   }
 
   async split(notePath: string, opts: SplitOptions = {}): Promise<SplitResult> {
