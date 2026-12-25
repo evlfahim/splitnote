@@ -21,5 +21,6 @@ export * from './writer';
 export * from './repair';
 export * from './redirect';
 export * from './transaction';
+export * from './edits';
 export * from './report';
 export * from './core';

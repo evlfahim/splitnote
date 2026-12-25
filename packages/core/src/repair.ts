@@ -26,13 +26,7 @@ function renderLink(kind: 'link' | 'embed', path: string, alias: string | null, 
   return `${kind === 'embed' ? '!' : ''}[[${target}${aliasPart}]]`;
 }
 
-export async function repairVault(vault: VaultAdapter, opts: RepairOptions): Promise<RepairResult> {
-  const notePath = normalizePath(opts.notePath);
-  const fragments = opts.fragments;
-  if (fragments.length === 0) return { filesChanged: [], linksRewritten: 0 };
-  const primaryPath = opts.primaryPath ?? fragments[0].path;
-
-  // map heading text -> fragment path, blockId -> fragment path
+function buildFragmentMaps(fragments: FragmentPlan[]): { headingToFrag: Map<string, string>; blockToFrag: Map<string, string> } {
   const headingToFrag = new Map<string, string>();
   const blockToFrag = new Map<string, string>();
   for (const frag of fragments) {
@@ -45,6 +39,56 @@ export async function repairVault(vault: VaultAdapter, opts: RepairOptions): Pro
       if (b.blockId && !blockToFrag.has(b.blockId)) blockToFrag.set(b.blockId, frag.path);
     }
   }
+  return { headingToFrag, blockToFrag };
+}
+
+/** Pure: compute the repaired content for a single file without writing anything. */
+export function computeRepair(
+  content: string,
+  notePath: string,
+  fragments: FragmentPlan[],
+  primaryPath?: string,
+): { content: string; linksRewritten: number } {
+  const norm = normalizePath(notePath);
+  if (fragments.length === 0) return { content, linksRewritten: 0 };
+  const primary = primaryPath ?? fragments[0].path;
+  const { headingToFrag, blockToFrag } = buildFragmentMaps(fragments);
+
+  const tokens = tokenize(content);
+  const links = parseLinks(content, tokens);
+  const edits: { start: number; end: number; replacement: string }[] = [];
+
+  for (const link of links) {
+    if (normalizePath(link.path) !== norm) continue;
+    let newPath = primary;
+    let heading = link.heading;
+    let blockRef = link.blockRef;
+    if (link.blockRef) {
+      const frag = blockToFrag.get(link.blockRef);
+      if (frag) newPath = frag;
+      else blockRef = null;
+    } else if (link.heading) {
+      const frag = headingToFrag.get(link.heading);
+      if (frag) newPath = frag;
+      else heading = null;
+    }
+    const replacement = renderLink(link.kind, newPath, link.alias, heading, blockRef);
+    if (replacement !== link.raw) {
+      edits.push({ start: link.start, end: link.end, replacement });
+    }
+  }
+
+  if (edits.length === 0) return { content, linksRewritten: 0 };
+  edits.sort((a, b) => b.start - a.start);
+  let out = content;
+  for (const e of edits) out = out.slice(0, e.start) + e.replacement + out.slice(e.end);
+  return { content: out, linksRewritten: edits.length };
+}
+
+export async function repairVault(vault: VaultAdapter, opts: RepairOptions): Promise<RepairResult> {
+  const notePath = normalizePath(opts.notePath);
+  const fragments = opts.fragments;
+  if (fragments.length === 0) return { filesChanged: [], linksRewritten: 0 };
 
   const files = (await vault.list()).filter(f => f.toLowerCase().endsWith('.md'));
   const filesChanged: string[] = [];
@@ -52,37 +96,11 @@ export async function repairVault(vault: VaultAdapter, opts: RepairOptions): Pro
 
   for (const filePath of files) {
     const content = await vault.read(filePath);
-    const tokens = tokenize(content);
-    const links = parseLinks(content, tokens);
-    const edits: { start: number; end: number; replacement: string }[] = [];
-
-    for (const link of links) {
-      if (normalizePath(link.path) !== notePath) continue;
-      let newPath = primaryPath;
-      let heading = link.heading;
-      let blockRef = link.blockRef;
-      if (link.blockRef) {
-        const frag = blockToFrag.get(link.blockRef);
-        if (frag) newPath = frag;
-        else blockRef = null; // block not found in any fragment: drop ref, point at primary
-      } else if (link.heading) {
-        const frag = headingToFrag.get(link.heading);
-        if (frag) newPath = frag;
-        else heading = null; // heading not found: point at primary without heading
-      }
-      const replacement = renderLink(link.kind, newPath, link.alias, heading, blockRef);
-      if (replacement !== link.raw) {
-        edits.push({ start: link.start, end: link.end, replacement });
-        linksRewritten++;
-      }
-    }
-
-    if (edits.length === 0) continue;
-    edits.sort((a, b) => b.start - a.start);
-    let out = content;
-    for (const e of edits) out = out.slice(0, e.start) + e.replacement + out.slice(e.end);
+    const { content: out, linksRewritten: n } = computeRepair(content, notePath, fragments, opts.primaryPath);
+    if (n === 0) continue;
     await vault.write(filePath, out);
     filesChanged.push(filePath);
+    linksRewritten += n;
   }
 
   return { filesChanged, linksRewritten };

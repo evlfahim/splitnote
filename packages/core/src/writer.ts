@@ -1,5 +1,6 @@
 import { tokenize, type Block } from './tokenizer';
 import { segment, type Segment } from './segment';
+import { buildRedirectStub } from './redirect';
 
 export type InheritMode = 'both' | 'parent' | 'fragments' | 'none';
 
@@ -24,6 +25,7 @@ export interface FragmentPlan {
 export interface SplitPlan {
   fragments: FragmentPlan[];
   parentContent: string;
+  parentFrontmatter: string[];
   segments: Segment[];
 }
 
@@ -127,10 +129,7 @@ export function buildSplitPlan(source: string, notePath: string, opts: WriterOpt
     fragments.push({ path: candidate, content, title: seg.title, index: seg.index });
   }
 
-  const parentBody = fragments.map(f => `- [[${f.path}]]`).join('\n');
-  const parentContent = renderFrontmatter(parentFront) +
-    (parentFront.length ? '\n' : '') +
-    `This note was split into ${fragments.length} fragment${fragments.length === 1 ? '' : 's'}:\n\n${parentBody}\n`;
+  const parentContent = buildRedirectStub({ notePath, fragments, parentFrontmatter: parentFront });
 
-  return { fragments, parentContent, segments };
+  return { fragments, parentContent, parentFrontmatter: parentFront, segments };
 }

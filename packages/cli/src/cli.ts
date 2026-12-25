@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import {
   CORE_VERSION, buildIndex, buildSplitPlan, segment, applySplit, undoLast,
-  buildReport, renderReportMarkdown,
+  buildReport, renderReportMarkdown, buildEditPlan,
   OllamaTransport, nameSegments, type VaultAdapter,
 } from '@splitnote/core';
 import { FsVault } from './vault.js';
@@ -30,16 +30,6 @@ function fmtDiff(files: { path: string; before: string | null; after: string }[]
     out.push('');
   }
   return out.join('\n');
-}
-
-function planFiles(vault: VaultAdapter, notePath: string, plan: ReturnType<typeof buildSplitPlan>) {
-  const files: { path: string; before: string | null; after: string }[] = [];
-  const parentFile = notePath.replace(/\.md$/i, '') + '.md';
-  for (const frag of plan.fragments) {
-    files.push({ path: frag.path + '.md', before: null, after: frag.content });
-  }
-  files.push({ path: parentFile, before: null, after: plan.parentContent });
-  return files;
 }
 
 async function cmdScan(opts: { vault: string; minWords: number; json: boolean }) {
@@ -104,13 +94,8 @@ async function cmdSplit(opts: { vault: string; note: string; minWords: number; d
     return;
   }
   if (opts.dryRun) {
-    const files = planFiles(vault, notePath, plan);
-    // capture before-state for diff
-    for (const f of files) {
-      if (f.path === filePath) f.before = source;
-      else if (!(await vault.exists(f.path))) f.before = null;
-      else f.before = await vault.read(f.path);
-    }
+    const editPlan = await buildEditPlan(vault, notePath, plan);
+    const files = editPlan.files;
     if (opts.json) {
       console.log(JSON.stringify({ notePath, dryRun: true, files: files.map(f => ({ path: f.path, before: f.before, after: f.after })) }, null, 2));
       return;

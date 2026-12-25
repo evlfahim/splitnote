@@ -60,6 +60,7 @@ See [[Project Beta]] for the sibling project.
 
 exports[`writer > snapshots full plan for Project Alpha 2`] = `
 "---
+splitnote-redirect: true
 tags: [project, alpha]
 aliases: [Alpha]
 ---

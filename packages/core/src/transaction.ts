@@ -1,7 +1,6 @@
 import type { VaultAdapter } from './index';
 import type { SplitPlan } from './writer';
-import { buildRedirectStub } from './redirect';
-import { repairVault } from './repair';
+import { buildEditPlan } from './edits';
 
 export interface TransactionFile {
   path: string;
@@ -21,7 +20,7 @@ export interface ApplySplitOptions {
   plan: SplitPlan;
   primaryPath?: string;
   logPath?: string; // default '.splitnote/transactions.json'
-  parentFrontmatter?: string[];
+  parentFrontmatter?: string[]; // kept for backwards compat; plan.parentFrontmatter wins
 }
 
 const DEFAULT_LOG = '.splitnote/transactions.json';
@@ -48,43 +47,14 @@ async function writeLog(vault: VaultAdapter, logPath: string, txs: SplitTransact
 export async function applySplit(vault: VaultAdapter, opts: ApplySplitOptions): Promise<SplitTransaction> {
   const logPath = opts.logPath ?? DEFAULT_LOG;
   const notePath = opts.notePath.replace(/\.md$/i, '');
-  const parentFile = notePath.endsWith('.md') ? notePath : notePath + '.md';
-  const before = new Map<string, string | null>();
+
+  // single edit-generation path: same plan used by dry-run
+  const editPlan = await buildEditPlan(vault, notePath, opts.plan, { primaryPath: opts.primaryPath });
   const files: TransactionFile[] = [];
 
-  // capture before-state of parent + every file that will be repaired
-  const filesBefore = new Map<string, string>();
-  for (const f of await vault.list()) {
-    if (f.toLowerCase().endsWith('.md')) filesBefore.set(f, await vault.read(f));
-  }
-
-  // write fragments
-  for (const frag of opts.plan.fragments) {
-    const p = frag.path + '.md';
-    before.set(p, await vault.exists(p) ? await vault.read(p) : null);
-    await vault.write(p, frag.content);
-  }
-
-  // write redirect stub at the original path
-  const stub = buildRedirectStub({
-    notePath,
-    fragments: opts.plan.fragments,
-    parentFrontmatter: opts.parentFrontmatter,
-  });
-  before.set(parentFile, await vault.exists(parentFile) ? await vault.read(parentFile) : null);
-  await vault.write(parentFile, stub);
-
-  // repair links across the vault
-  await repairVault(vault, { notePath, fragments: opts.plan.fragments, primaryPath: opts.primaryPath });
-
-  // capture after-state and build transaction
-  const touched = new Set<string>([...before.keys()]);
-  for (const f of filesBefore.keys()) {
-    const after = await vault.read(f);
-    if (after !== filesBefore.get(f)) touched.add(f);
-  }
-  for (const p of touched) {
-    files.push({ path: p, before: before.has(p) ? before.get(p)! : filesBefore.get(p) ?? null, after: await vault.read(p) });
+  for (const e of editPlan.files) {
+    await vault.write(e.path, e.after);
+    files.push({ path: e.path, before: e.before, after: e.after });
   }
 
   const tx: SplitTransaction = {

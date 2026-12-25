@@ -527,6 +527,20 @@ function makeSegment(content, start, end, index) {
     wordCount: wordCount2(blocks)
   };
 }
+function buildRedirectStub(opts) {
+  const lines = ["splitnote-redirect: true"];
+  if (opts.parentFrontmatter) lines.push(...opts.parentFrontmatter);
+  const body = opts.fragments.map((f) => `- [[${f.path}]]`).join("\n");
+  const n = opts.fragments.length;
+  return `---
+${lines.join("\n")}
+---
+
+This note was split into ${n} fragment${n === 1 ? "" : "s"}:
+
+${body}
+`;
+}
 var ILLEGAL = /[\\/:*?"<>|#^[\]]/g;
 function sanitize(s) {
   return s.replace(ILLEGAL, " ").replace(/\s+/g, " ").trim();
@@ -596,12 +610,8 @@ function buildSplitPlan(source, notePath, opts = {}) {
     const content = renderFrontmatter(fragFront) + "\n" + segmentText(segBlocks);
     fragments.push({ path: candidate, content, title: seg.title, index: seg.index });
   }
-  const parentBody = fragments.map((f) => `- [[${f.path}]]`).join("\n");
-  const parentContent = renderFrontmatter(parentFront) + (parentFront.length ? "\n" : "") + `This note was split into ${fragments.length} fragment${fragments.length === 1 ? "" : "s"}:
-
-${parentBody}
-`;
-  return { fragments, parentContent, segments };
+  const parentContent = buildRedirectStub({ notePath, fragments, parentFrontmatter: parentFront });
+  return { fragments, parentContent, parentFrontmatter: parentFront, segments };
 }
 function normalizePath2(p) {
   return p.replace(/\\/g, "/").replace(/\.md$/i, "").replace(/^\.\//, "").replace(/\/+$/, "").trim();
@@ -613,11 +623,7 @@ function renderLink(kind, path, alias, heading, blockRef) {
   const aliasPart = alias ? `|${alias}` : "";
   return `${kind === "embed" ? "!" : ""}[[${target}${aliasPart}]]`;
 }
-async function repairVault(vault, opts) {
-  const notePath = normalizePath2(opts.notePath);
-  const fragments = opts.fragments;
-  if (fragments.length === 0) return { filesChanged: [], linksRewritten: 0 };
-  const primaryPath = opts.primaryPath ?? fragments[0].path;
+function buildFragmentMaps(fragments) {
   const headingToFrag = /* @__PURE__ */ new Map();
   const blockToFrag = /* @__PURE__ */ new Map();
   for (const frag of fragments) {
@@ -630,56 +636,65 @@ async function repairVault(vault, opts) {
       if (b.blockId && !blockToFrag.has(b.blockId)) blockToFrag.set(b.blockId, frag.path);
     }
   }
-  const files = (await vault.list()).filter((f) => f.toLowerCase().endsWith(".md"));
-  const filesChanged = [];
-  let linksRewritten = 0;
-  for (const filePath of files) {
-    const content = await vault.read(filePath);
-    const tokens = tokenize(content);
-    const links = parseLinks(content, tokens);
-    const edits = [];
-    for (const link of links) {
-      if (normalizePath2(link.path) !== notePath) continue;
-      let newPath = primaryPath;
-      let heading = link.heading;
-      let blockRef = link.blockRef;
-      if (link.blockRef) {
-        const frag = blockToFrag.get(link.blockRef);
-        if (frag) newPath = frag;
-        else blockRef = null;
-      } else if (link.heading) {
-        const frag = headingToFrag.get(link.heading);
-        if (frag) newPath = frag;
-        else heading = null;
-      }
-      const replacement = renderLink(link.kind, newPath, link.alias, heading, blockRef);
-      if (replacement !== link.raw) {
-        edits.push({ start: link.start, end: link.end, replacement });
-        linksRewritten++;
-      }
-    }
-    if (edits.length === 0) continue;
-    edits.sort((a, b) => b.start - a.start);
-    let out = content;
-    for (const e of edits) out = out.slice(0, e.start) + e.replacement + out.slice(e.end);
-    await vault.write(filePath, out);
-    filesChanged.push(filePath);
-  }
-  return { filesChanged, linksRewritten };
+  return { headingToFrag, blockToFrag };
 }
-function buildRedirectStub(opts) {
-  const lines = ["splitnote-redirect: true"];
-  if (opts.parentFrontmatter) lines.push(...opts.parentFrontmatter);
-  const body = opts.fragments.map((f) => `- [[${f.path}]]`).join("\n");
-  const n = opts.fragments.length;
-  return `---
-${lines.join("\n")}
----
-
-This note was split into ${n} fragment${n === 1 ? "" : "s"}:
-
-${body}
-`;
+function computeRepair(content, notePath, fragments, primaryPath) {
+  const norm = normalizePath2(notePath);
+  if (fragments.length === 0) return { content, linksRewritten: 0 };
+  const primary = primaryPath ?? fragments[0].path;
+  const { headingToFrag, blockToFrag } = buildFragmentMaps(fragments);
+  const tokens = tokenize(content);
+  const links = parseLinks(content, tokens);
+  const edits = [];
+  for (const link of links) {
+    if (normalizePath2(link.path) !== norm) continue;
+    let newPath = primary;
+    let heading = link.heading;
+    let blockRef = link.blockRef;
+    if (link.blockRef) {
+      const frag = blockToFrag.get(link.blockRef);
+      if (frag) newPath = frag;
+      else blockRef = null;
+    } else if (link.heading) {
+      const frag = headingToFrag.get(link.heading);
+      if (frag) newPath = frag;
+      else heading = null;
+    }
+    const replacement = renderLink(link.kind, newPath, link.alias, heading, blockRef);
+    if (replacement !== link.raw) {
+      edits.push({ start: link.start, end: link.end, replacement });
+    }
+  }
+  if (edits.length === 0) return { content, linksRewritten: 0 };
+  edits.sort((a, b) => b.start - a.start);
+  let out = content;
+  for (const e of edits) out = out.slice(0, e.start) + e.replacement + out.slice(e.end);
+  return { content: out, linksRewritten: edits.length };
+}
+async function buildEditPlan(vault, notePath, plan, opts = {}) {
+  const norm = notePath.replace(/\.md$/i, "");
+  const parentFile = norm + ".md";
+  const files = [];
+  for (const frag of plan.fragments) {
+    const p = frag.path + ".md";
+    files.push({ path: p, before: await vault.exists(p) ? await vault.read(p) : null, after: frag.content });
+  }
+  const parentStub = buildRedirectStub({
+    notePath: norm,
+    fragments: plan.fragments,
+    parentFrontmatter: plan.parentFrontmatter
+  });
+  files.push({ path: parentFile, before: await vault.read(parentFile), after: parentStub });
+  const all = (await vault.list()).filter((f) => f.toLowerCase().endsWith(".md"));
+  for (const f of all) {
+    if (f === parentFile) continue;
+    const content = await vault.read(f);
+    const { content: out, linksRewritten } = computeRepair(content, norm, plan.fragments, opts.primaryPath);
+    if (linksRewritten > 0 && out !== content) {
+      files.push({ path: f, before: content, after: out });
+    }
+  }
+  return { files, parentStub };
 }
 var DEFAULT_LOG = ".splitnote/transactions.json";
 async function readLog(vault, logPath) {
@@ -702,33 +717,11 @@ async function writeLog(vault, logPath, txs) {
 async function applySplit(vault, opts) {
   const logPath = opts.logPath ?? DEFAULT_LOG;
   const notePath = opts.notePath.replace(/\.md$/i, "");
-  const parentFile = notePath.endsWith(".md") ? notePath : notePath + ".md";
-  const before = /* @__PURE__ */ new Map();
+  const editPlan = await buildEditPlan(vault, notePath, opts.plan, { primaryPath: opts.primaryPath });
   const files = [];
-  const filesBefore = /* @__PURE__ */ new Map();
-  for (const f of await vault.list()) {
-    if (f.toLowerCase().endsWith(".md")) filesBefore.set(f, await vault.read(f));
-  }
-  for (const frag of opts.plan.fragments) {
-    const p = frag.path + ".md";
-    before.set(p, await vault.exists(p) ? await vault.read(p) : null);
-    await vault.write(p, frag.content);
-  }
-  const stub = buildRedirectStub({
-    notePath,
-    fragments: opts.plan.fragments,
-    parentFrontmatter: opts.parentFrontmatter
-  });
-  before.set(parentFile, await vault.exists(parentFile) ? await vault.read(parentFile) : null);
-  await vault.write(parentFile, stub);
-  await repairVault(vault, { notePath, fragments: opts.plan.fragments, primaryPath: opts.primaryPath });
-  const touched = /* @__PURE__ */ new Set([...before.keys()]);
-  for (const f of filesBefore.keys()) {
-    const after = await vault.read(f);
-    if (after !== filesBefore.get(f)) touched.add(f);
-  }
-  for (const p of touched) {
-    files.push({ path: p, before: before.has(p) ? before.get(p) : filesBefore.get(p) ?? null, after: await vault.read(p) });
+  for (const e of editPlan.files) {
+    await vault.write(e.path, e.after);
+    files.push({ path: e.path, before: e.before, after: e.after });
   }
   const tx = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -876,7 +869,7 @@ var SplitNoteCore = class {
     const plan = buildSplitPlan(source, norm, { minWords: opts.minWords, existingPaths: existing });
     this.check();
     this.emit("propose", "Rendering parent stub\u2026", 0.8);
-    const parentStub = buildRedirectStub({ notePath: norm, fragments: plan.fragments });
+    const parentStub = plan.parentContent;
     this.emit("propose", "Proposed", 1);
     return { notePath: norm, plan, parentStub, singleSegment: plan.fragments.length <= 1 };
   }
@@ -898,15 +891,9 @@ var SplitNoteCore = class {
     }
     if (opts.dryRun) {
       this.emit("split", "Building diff\u2026", 0.6);
-      const files = [];
-      for (const frag of plan.fragments) {
-        const p = frag.path + ".md";
-        files.push({ path: p, before: await this.vault.exists(p) ? await this.vault.read(p) : null, after: frag.content });
-      }
-      const stub = buildRedirectStub({ notePath: norm, fragments: plan.fragments });
-      files.push({ path: filePath, before: source, after: stub });
+      const editPlan = await buildEditPlan(this.vault, norm, plan);
       this.emit("split", "Dry run complete", 1);
-      return { notePath: norm, split: false, dryRun: true, fragments: plan.fragments.map((f) => f.path), files };
+      return { notePath: norm, split: false, dryRun: true, fragments: plan.fragments.map((f) => f.path), files: editPlan.files };
     }
     this.emit("split", "Writing fragments\u2026", 0.5);
     const tx = await applySplit(this.vault, { notePath: norm, plan });

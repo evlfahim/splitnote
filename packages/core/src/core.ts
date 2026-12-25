@@ -4,7 +4,7 @@ import { segment } from './segment';
 import { buildSplitPlan, type SplitPlan } from './writer';
 import { applySplit, undoLast, type SplitTransaction } from './transaction';
 import { buildReport, type AuditReport, type ReportOptions } from './report';
-import { buildRedirectStub } from './redirect';
+import { buildEditPlan } from './edits';
 
 export type CoreEventType = 'progress' | 'log';
 
@@ -144,7 +144,7 @@ export class SplitNoteCore {
     const plan = buildSplitPlan(source, norm, { minWords: opts.minWords, existingPaths: existing });
     this.check();
     this.emit('propose', 'Rendering parent stub…', 0.8);
-    const parentStub = buildRedirectStub({ notePath: norm, fragments: plan.fragments });
+    const parentStub = plan.parentContent;
     this.emit('propose', 'Proposed', 1);
     return { notePath: norm, plan, parentStub, singleSegment: plan.fragments.length <= 1 };
   }
@@ -167,15 +167,9 @@ export class SplitNoteCore {
     }
     if (opts.dryRun) {
       this.emit('split', 'Building diff…', 0.6);
-      const files: DryRunFile[] = [];
-      for (const frag of plan.fragments) {
-        const p = frag.path + '.md';
-        files.push({ path: p, before: (await this.vault.exists(p)) ? await this.vault.read(p) : null, after: frag.content });
-      }
-      const stub = buildRedirectStub({ notePath: norm, fragments: plan.fragments });
-      files.push({ path: filePath, before: source, after: stub });
+      const editPlan = await buildEditPlan(this.vault, norm, plan);
       this.emit('split', 'Dry run complete', 1);
-      return { notePath: norm, split: false, dryRun: true, fragments: plan.fragments.map(f => f.path), files };
+      return { notePath: norm, split: false, dryRun: true, fragments: plan.fragments.map(f => f.path), files: editPlan.files };
     }
     this.emit('split', 'Writing fragments…', 0.5);
     const tx = await applySplit(this.vault, { notePath: norm, plan });
