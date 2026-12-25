@@ -50,4 +50,4 @@ Repo is a two-package workspace: `packages/core` (pure TS, no Obsidian/fs import
 - [x] 16. Make dry-run and apply share one edit-generation path so the diff includes vault-wide link rewrites and the exact stub frontmatter that gets written
 - [x] 17. Make applySplit use the same parentContent/redirect-stub builder as dry-run/propose so applied stubs keep inherited frontmatter.
 - [x] 18. Pass parentFrontmatter into buildRedirectStub during applySplit so parent tags/aliases/custom are actually kept (matching README and propose output)
-- [ ] 19. Extend dry-run to diff all vault files that would be rewritten (backlinks/embeds), not just fragments and the parent stub.
+- [x] 19. Extend dry-run to diff all vault files that would be rewritten (backlinks/embeds), not just fragments and the parent stub.
