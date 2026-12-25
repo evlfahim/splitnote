@@ -33,7 +33,7 @@ Repo is a two-package workspace: `packages/core` (pure TS, no Obsidian/fs import
 
 ## Steps
 - [x] 1. Scaffold the workspace: `packages/core`, `packages/cli`, `packages/obsidian`, root tsconfig, vitest, tsup, and a `fixtures/vault/` with 6 hand-written messy notes; verify with `npm test` and `npm run build`.
-- [ ] 2. Write the offset-tracking markdown tokenizer (frontmatter, fenced code, headings, paragraphs, list items, `^block-id` anchors) and snapshot-test it against every fixture note; verify with `npm test -- tokenizer`.
+- [x] 2. Write the offset-tracking markdown tokenizer (frontmatter, fenced code, headings, paragraphs, list items, `^block-id` anchors) and snapshot-test it against every fixture note; verify with `npm test -- tokenizer`.
 - [ ] 3. Implement the wikilink/embed parser over the tokenizer output, recording path, alias, heading, block-ref, kind (link vs embed) and absolute offsets; verify with `npm test -- links` including a code-fence negative case.
 - [ ] 4. Build the vault indexer: resolve note paths and aliases, build the backlink map, flag unresolved links; verify with `npm test -- index` asserting exact backlink counts for the fixtures.
 - [ ] 5. Implement the heuristic topic segmenter (heading/frontmatter boundaries + sliding-window TF-IDF cosine valley detection) returning ranked cut points with confidence; verify with `npm test -- segment` asserting the 4-topic fixture yields >=3 segments and a single-topic note yields 0.

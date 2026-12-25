@@ -11,3 +11,4 @@ export interface SplitNoteConfig {
   filenameTemplate?: string;
 }
 export function placeholder(): string { return CORE_VERSION; }
+export * from './tokenizer';
