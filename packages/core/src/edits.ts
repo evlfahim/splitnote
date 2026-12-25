@@ -23,7 +23,7 @@ export async function buildEditPlan(
   vault: VaultAdapter,
   notePath: string,
   plan: SplitPlan,
-  opts: { primaryPath?: string } = {},
+  opts: { primaryPath?: string; parentFrontmatter?: string[] } = {},
 ): Promise<EditPlan> {
   const norm = notePath.replace(/\.md$/i, '');
   const parentFile = norm + '.md';
@@ -37,7 +37,7 @@ export async function buildEditPlan(
   const parentStub = buildRedirectStub({
     notePath: norm,
     fragments: plan.fragments,
-    parentFrontmatter: plan.parentFrontmatter,
+    parentFrontmatter: opts.parentFrontmatter ?? plan.parentFrontmatter,
   });
   files.push({ path: parentFile, before: await vault.read(parentFile), after: parentStub });
 

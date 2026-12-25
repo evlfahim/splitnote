@@ -20,7 +20,7 @@ export interface ApplySplitOptions {
   plan: SplitPlan;
   primaryPath?: string;
   logPath?: string; // default '.splitnote/transactions.json'
-  parentFrontmatter?: string[]; // kept for backwards compat; plan.parentFrontmatter wins
+  parentFrontmatter?: string[]; // explicit override; defaults to plan.parentFrontmatter
 }
 
 const DEFAULT_LOG = '.splitnote/transactions.json';
@@ -49,7 +49,7 @@ export async function applySplit(vault: VaultAdapter, opts: ApplySplitOptions): 
   const notePath = opts.notePath.replace(/\.md$/i, '');
 
   // single edit-generation path: same plan used by dry-run
-  const editPlan = await buildEditPlan(vault, notePath, opts.plan, { primaryPath: opts.primaryPath });
+  const editPlan = await buildEditPlan(vault, notePath, opts.plan, { primaryPath: opts.primaryPath, parentFrontmatter: opts.parentFrontmatter });
   const files: TransactionFile[] = [];
 
   for (const e of editPlan.files) {
