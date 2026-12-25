@@ -1,0 +1,8 @@
+{
+  "id": "splitnote",
+  "name": "SplitNote",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Local-first note splitter with link repair.",
+  "author": "SplitNote"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "@splitnote/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": { "splitnote": "./dist/cli.js" },
+  "scripts": { "build": "tsup", "test": "vitest run" },
+  "dependencies": { "@splitnote/core": "*", "commander": "^12.1.0" },
+  "devDependencies": { "tsup": "^8.3.0", "typescript": "^5.6.0" }
+}
