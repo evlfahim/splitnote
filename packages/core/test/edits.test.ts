@@ -53,3 +53,25 @@ describe('shared edit-generation path', () => {
     expect(stub).toContain('tags: [project, alpha]');
   });
 });
+
+describe('applySplit frontmatter inheritance', () => {
+  it('keeps parent tags/aliases/custom frontmatter without an explicit override', async () => {
+    const seed: Record<string, string> = {
+      'Custom Note.md': '---\ntags: [alpha, beta]\naliases: [Alpha]\nstatus: active\n---\n# Custom Note\n\nPara one about alpha things with many words here to pad.\n\n## Section\n\nPara two about beta things with many words here to pad.\n\n## More\n\nPara three about gamma things with many words here to pad.\n',
+    };
+    const vault = new MemVault(seed);
+    const core = new SplitNoteCore({ vault });
+    const dry = await core.split('Custom Note', { dryRun: true, minWords: 20 });
+    expect(dry.dryRun).toBe(true);
+    const applied = await core.split('Custom Note', { minWords: 20 });
+    expect(applied.split).toBe(true);
+    const stub = vault.files.get('Custom Note.md')!;
+    expect(stub).toContain('splitnote-redirect: true');
+    expect(stub).toContain('tags: [alpha, beta]');
+    expect(stub).toContain('aliases: [Alpha]');
+    expect(stub).toContain('status: active');
+    // stub equals the dry-run parent stub
+    const dryStub = dry.files!.find(f => f.path === 'Custom Note.md')!;
+    expect(stub).toBe(dryStub.after);
+  });
+});
