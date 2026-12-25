@@ -48,6 +48,6 @@ Repo is a two-package workspace: `packages/core` (pure TS, no Obsidian/fs import
 - [x] 14. Add a scale test: generate 200 synthetic multi-topic notes, run a full split, and assert runtime under a set budget, zero dangling links, and correct undo; verify with `npm test -- scale`.
 - [x] 15. Write the README: what SplitNote does, quick start for the CLI, config reference, the link-repair rules, how to run the test suite, and a section turning it into an Obsidian plugin (adapter wiring, build command, install path) plus known limitations.
 - [x] 16. Make dry-run and apply share one edit-generation path so the diff includes vault-wide link rewrites and the exact stub frontmatter that gets written
-- [ ] 17. Make applySplit use the same parentContent/redirect-stub builder as dry-run/propose so applied stubs keep inherited frontmatter.
+- [x] 17. Make applySplit use the same parentContent/redirect-stub builder as dry-run/propose so applied stubs keep inherited frontmatter.
 - [ ] 18. Pass parentFrontmatter into buildRedirectStub during applySplit so parent tags/aliases/custom are actually kept (matching README and propose output)
 - [ ] 19. Extend dry-run to diff all vault files that would be rewritten (backlinks/embeds), not just fragments and the parent stub.
